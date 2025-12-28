@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Ewige Liste • Cinema Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;700&family=Playfair+Display:ital,wght@0,700;1,400&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Outfit', 'sans-serif'],
+                        serif: ['Playfair Display', 'serif'],
+                    },
+                    colors: {
+                        'glass': 'rgba(20, 20, 20, 0.7)',
+                        'glass-border': 'rgba(255, 255, 255, 0.1)',
+                        'gold': '#D4AF37', 
+                        'gold-glow': '#F9E69D',
+                        'cinema-red': '#8B0000',
+                    },
+                    backgroundImage: {
+                        'cinema-bg': "url('https://images.unsplash.com/photo-1517604931442-710c8ef5ad25?q=80&w=2000&auto=format&fit=crop')",
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { 
+            overscroll-behavior-y: contain; 
+        }
+        
+        /* Das Hintergrundbild fixiert */
+        .bg-fixed-cinema {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: -1;
+            background-size: cover;
+            background-position: center;
+        }
+        
+        /* Der "Overlay" damit man Text lesen kann */
+        .bg-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: -1;
+            background: linear-gradient(to bottom, rgba(0,0,0,0.85), rgba(10,10,10,0.95));
+            backdrop-filter: blur(3px);
+        }
+
+        /* Glassmorphism Classes */
+        .glass-panel {
+            background: rgba(30, 30, 30, 0.4);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+
+        /* Das "komplizierte Muster" - Ein feines Grid */
+        .pattern-grid {
+            background-image: linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+
+        .handle { touch-action: none; cursor: grab; }
+        .sortable-ghost { opacity: 0.3; background: #D4AF37; }
+        
+        /* Input Blur Logic */
+        .blur-input { filter: blur(6px); transition: all 0.4s ease; letter-spacing: 0.5em;}
+        .blur-input:focus, .blur-input:hover { filter: blur(0); letter-spacing: normal; background: rgba(0,0,0,0.8); }
+
+        /* Scrollbar hübsch machen */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #333; border-radius: 10px; }
+    </style>
+</head>
+<body class="text-gray-200 antialiased pb-32 selection:bg-gold selection:text-black">
+
+    <div class="bg-fixed-cinema bg-cinema-bg"></div>
+    <div class="bg-overlay"></div>
+
+    <header class="glass-panel sticky top-0 z-40 border-b-0 border-b-white/10 px-6 py-4 flex justify-between items-center shadow-2xl">
+        <div class="flex flex-col">
+            <h1 class="font-serif italic text-2xl text-gold tracking-wider drop-shadow-md">
+                Ewige Liste
+            </h1>
+            <p class="text-[10px] uppercase tracking-[0.2em] text-gray-400">Curated Collection</p>
+        </div>
+        
+        <div class="flex gap-4">
+            <button onclick="downloadBackup()" class="text-gray-400 hover:text-gold transition-colors duration-300">
+                <i data-lucide="save" stroke-width="1.5"></i>
+            </button>
+            <button id="lock-btn" onclick="toggleLock()" class="text-gray-400 hover:text-white transition-colors duration-300">
+                <i data-lucide="unlock" id="lock-icon" stroke-width="1.5"></i>
+            </button>
+        </div>
+    </header>
+
+    <main class="p-4 max-w-xl mx-auto space-y-10 mt-6">
+
+        <section>
+            <div class="flex justify-between items-end mb-4 px-2">
+                <h2 class="text-gold text-xs uppercase tracking-[0.3em] font-bold border-b border-gold/30 pb-1">Masterpieces</h2>
+                <span id="rank-count" class="text-[10px] font-mono text-gray-500">0 TITEL</span>
+            </div>
+            
+            <div id="ranked-list" class="space-y-4 min-h-[100px] transition-all duration-500">
+                </div>
+        </section>
+
+        <section class="pt-8 relative">
+            <div class="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-gray-700 to-transparent"></div>
+            
+            <h2 class="text-gray-500 text-xs uppercase tracking-[0.3em] font-bold mb-6 text-center">Das Archiv</h2>
+            
+            <div class="relative mb-6 group">
+                <i data-lucide="search" class="absolute left-4 top-3.5 text-gray-500 w-4 h-4 transition-colors group-focus-within:text-gold"></i>
+                <input type="text" id="search-input" oninput="filterInventory()" placeholder="Suche im Archiv..." 
+                    class="w-full bg-black/30 border border-white/10 rounded-none py-3 pl-12 pr-4 text-white focus:outline-none focus:border-gold/50 focus:bg-black/60 transition-all font-light placeholder-gray-600">
+            </div>
+
+            <div id="inventory-list" class="grid grid-cols-1 gap-3">
+                </div>
+        </section>
+
+    </main>
+
+    <div id="vote-modal" class="fixed inset-0 bg-black/95 hidden z-50 flex items-center justify-center p-6 backdrop-blur-md">
+        <div class="glass-panel w-full max-w-sm p-8 relative overflow-hidden rounded-sm border border-gold/20 shadow-[0_0_50px_rgba(212,175,55,0.1)]">
+            
+            <div class="absolute inset-0 pattern-grid opacity-20 pointer-events-none"></div>
+
+            <div class="relative z-10 text-center">
+                <p class="text-[10px] uppercase tracking-[0.3em] text-gold mb-2">Bewertung steht aus</p>
+                <h3 class="font-serif text-3xl text-white mb-8 italic leading-tight" id="modal-movie-title">Titel</h3>
+
+                <div class="space-y-8 mb-10">
+                    <div class="relative">
+                        <label class="absolute -top-3 left-1/2 -translate-x-1/2 bg-black px-2 text-[10px] text-gray-500 uppercase tracking-widest">Macher Eins</label>
+                        <input type="number" id="score-1" placeholder="???" class="blur-input w-full bg-transparent border-b border-white/20 py-2 text-center font-mono text-3xl text-white focus:outline-none focus:border-gold transition-colors placeholder-gray-800">
+                    </div>
+                    <div class="relative">
+                        <label class="absolute -top-3 left-1/2 -translate-x-1/2 bg-black px-2 text-[10px] text-gray-500 uppercase tracking-widest">Macher Zwei</label>
+                        <input type="number" id="score-2" placeholder="???" class="blur-input w-full bg-transparent border-b border-white/20 py-2 text-center font-mono text-3xl text-white focus:outline-none focus:border-gold transition-colors placeholder-gray-800">
+                    </div>
+                </div>
+
+                <div class="flex gap-4">
+                    <button onclick="closeModal()" class="flex-1 py-3 border border-white/10 text-gray-400 text-xs uppercase tracking-widest hover:bg-white/5 transition">Abbrechen</button>
+                    <button onclick="submitVote()" class="flex-1 py-3 bg-gold text-black font-bold text-xs uppercase tracking-widest hover:bg-white hover:text-black transition shadow-[0_0_20px_rgba(212,175,55,0.4)]">
+                        Bestätigen
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        lucide.createIcons();
+
+        // --- DATEN ---
+        // Hier deine 250 Filme einfügen
+        const masterList = [
+            { id: 'm1', title: "Pulp Fiction", year: 1994, status: 'inventory', score: 0 },
+            { id: 'm2', title: "Oldboy", year: 2003, status: 'inventory', score: 0 },
+            { id: 'm3', title: "Gladiator", year: 2000, status: 'inventory', score: 0 },
+            { id: 'm4', title: "Der Pate", year: 1972, status: 'inventory', score: 0 },
+            { id: 'm5', title: "Blade Runner 2049", year: 2017, status: 'inventory', score: 0 },
+            { id: 'm6', title: "Interstellar", year: 2014, status: 'inventory', score: 0 },
+            { id: 'm7', title: "Grand Budapest Hotel", year: 2014, status: 'inventory', score: 0 },
+        ];
+
+        let movies = [];
+        let sortableInstance = null;
+        let isLocked = false;
+        let currentVotingId = null;
+
+        function init() {
+            const stored = localStorage.getItem('ewige_liste_v3_cinema');
+            if (stored) {
+                movies = JSON.parse(stored);
+                masterList.forEach(m => {
+                    if (!movies.find(saved => saved.id === m.id)) movies.push(m);
+                });
+            } else {
+                movies = JSON.parse(JSON.stringify(masterList));
+            }
+            renderInventory();
+            renderRanked();
+            setupSortable();
+        }
+
+        // RENDER INVENTORY (Clean Look)
+        function renderInventory() {
+            const listEl = document.getElementById('inventory-list');
+            const term = document.getElementById('search-input').value.toLowerCase();
+            const inventory = movies.filter(m => m.status === 'inventory').sort((a, b) => a.title.localeCompare(b.title));
+
+            listEl.innerHTML = '';
+            
+            inventory.forEach(m => {
+                if (m.title.toLowerCase().includes(term)) {
+                    const item = document.createElement('div');
+                    // Style: Minimalistisch, nur Text, Hover-Effekt
+                    item.className = "group flex justify-between items-center p-4 border-l-2 border-transparent hover:border-gold hover:bg-white/5 transition-all cursor-pointer";
+                    item.onclick = () => openVoting(m.id);
+                    item.innerHTML = `
+                        <div class="flex flex-col">
+                            <span class="font-sans font-light text-gray-300 group-hover:text-white transition-colors">${m.title}</span>
+                            <span class="text-[10px] text-gray-600 group-hover:text-gold transition-colors font-mono">${m.year}</span>
+                        </div>
+                        <i data-lucide="plus" class="text-gray-700 w-4 h-4 group-hover:text-gold transition-transform group-hover:rotate-90"></i>
+                    `;
+                    listEl.appendChild(item);
+                }
+            });
+            lucide.createIcons();
+        }
+
+        // RENDER RANKED (Cinema Cards)
+        function renderRanked() {
+            const listEl = document.getElementById('ranked-list');
+            const ranked = movies.filter(m => m.status === 'ranked');
+            
+            document.getElementById('rank-count').innerText = `${ranked.length} TITEL`;
+            listEl.innerHTML = '';
+
+            ranked.forEach((m, index) => {
+                const item = document.createElement('div');
+                item.setAttribute('data-id', m.id);
+                
+                // Style: Glass Panel Cards mit Pattern Overlay
+                let rankColor = "text-gray-500";
+                if(index === 0) rankColor = "text-gold drop-shadow-[0_0_8px_rgba(212,175,55,0.8)]";
+                if(index === 1) rankColor = "text-gray-300";
+                if(index === 2) rankColor = "text-yellow-700";
+
+                item.className = `glass-panel relative rounded-sm p-0 flex items-center overflow-hidden transition-transform active:scale-[0.99] group`;
+                
+                item.innerHTML = `
+                    <div class="pattern-grid absolute inset-0 opacity-10 pointer-events-none"></div>
+                    
+                    <div class="handle w-16 self-stretch flex items-center justify-center bg-black/20 border-r border-white/5 hover:bg-gold/10 transition-colors cursor-grab ${isLocked ? 'cursor-not-allowed opacity-50' : ''}">
+                         <span class="font-serif italic text-2xl ${rankColor} font-bold">#${index + 1}</span>
+                    </div>
+
+                    <div class="flex-1 p-4 flex justify-between items-center relative z-10">
+                        <div>
+                            <h3 class="font-sans text-lg text-gray-100 tracking-wide">${m.title}</h3>
+                            <div class="flex items-center gap-2 mt-1">
+                                <span class="text-[10px] font-mono text-gray-500">${m.year}</span>
+                            </div>
+                        </div>
+                        
+                        <div class="flex flex-col items-end">
+                            <span class="text-xs font-mono text-gold border border-gold/30 px-2 py-1 rounded-full bg-gold/5">${m.score} Pkt</span>
+                        </div>
+                    </div>
+                `;
+                listEl.appendChild(item);
+            });
+        }
+
+        // SETUP SORTABLE
+        function setupSortable() {
+            const el = document.getElementById('ranked-list');
+            sortableInstance = new Sortable(el, {
+                animation: 250,
+                handle: '.handle',
+                disabled: isLocked,
+                ghostClass: 'sortable-ghost',
+                onEnd: function (evt) {
+                    const oldIndex = evt.oldIndex;
+                    const newIndex = evt.newIndex;
+                    let rankedMovies = movies.filter(m => m.status === 'ranked');
+                    const movedItem = rankedMovies.splice(oldIndex, 1)[0];
+                    rankedMovies.splice(newIndex, 0, movedItem);
+                    const inventoryMovies = movies.filter(m => m.status === 'inventory');
+                    movies = [...rankedMovies, ...inventoryMovies];
+                    saveData();
+                    renderRanked();
+                },
+            });
+        }
+
+        // VOTING
+        const modal = document.getElementById('vote-modal');
+        function openVoting(id) {
+            currentVotingId = id;
+            const movie = movies.find(m => m.id === id);
+            document.getElementById('modal-movie-title').innerText = movie.title;
+            document.getElementById('score-1').value = '';
+            document.getElementById('score-2').value = '';
+            modal.classList.remove('hidden');
+        }
+        function closeModal() {
+            modal.classList.add('hidden');
+            currentVotingId = null;
+        }
+        function submitVote() {
+            const s1 = parseInt(document.getElementById('score-1').value);
+            const s2 = parseInt(document.getElementById('score-2').value);
+            if (isNaN(s1) || isNaN(s2)) return; // Simple validation
+            
+            const avgScore = Math.round((s1 + s2) / 2);
+            const movieIndex = movies.findIndex(m => m.id === currentVotingId);
+            
+            if (movieIndex > -1) {
+                movies[movieIndex].status = 'ranked';
+                movies[movieIndex].score = avgScore;
+                const ranked = movies.filter(m => m.status === 'ranked').sort((a, b) => b.score - a.score);
+                const unranked = movies.filter(m => m.status === 'inventory');
+                movies = [...ranked, ...unranked];
+            }
+            saveData();
+            renderInventory();
+            renderRanked();
+            closeModal();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // LOCK & BACKUP
+        function toggleLock() {
+            isLocked = !isLocked;
+            const btn = document.getElementById('lock-btn');
+            const icon = document.getElementById('lock-icon');
+            sortableInstance.option("disabled", isLocked);
+            if (isLocked) {
+                btn.classList.add('text-cinema-red');
+                icon.setAttribute('data-lucide', 'lock');
+            } else {
+                btn.classList.remove('text-cinema-red');
+                icon.setAttribute('data-lucide', 'unlock');
+            }
+            lucide.createIcons();
+            renderRanked();
+        }
+
+        function saveData() { localStorage.setItem('ewige_liste_v3_cinema', JSON.stringify(movies)); }
+        function downloadBackup() {
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(movies));
+            const downloadAnchorNode = document.createElement('a');
+            downloadAnchorNode.setAttribute("href", dataStr);
+            downloadAnchorNode.setAttribute("download", `CinemaListe_Backup_${new Date().toISOString().slice(0,10)}.json`);
+            document.body.appendChild(downloadAnchorNode);
+            downloadAnchorNode.click();
+            downloadAnchorNode.remove();
+        }
+
+        init();
+    </script>
+</body>
+</html>
